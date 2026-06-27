@@ -70,7 +70,7 @@ fun OllamaScreen(
     val sendError by viewModel.sendError.collectAsStateWithLifecycle()
 
     // Sheet states
-    var showHostSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var showModelSheet by remember { mutableStateOf(false) }
     var showSessionSheet by remember { mutableStateOf(false) }
 
@@ -127,12 +127,12 @@ fun OllamaScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = { showHostSheet = true },
-                        modifier = Modifier.testTag("action_hosts_button")
+                        onClick = { showSettingsSheet = true },
+                        modifier = Modifier.testTag("action_settings_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Build,
-                            contentDescription = "Cloud Host Configurations",
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Ollama Server Settings",
                             tint = if (activeHost != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -141,8 +141,8 @@ fun OllamaScreen(
                         modifier = Modifier.testTag("action_models_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Models and Setup"
+                            imageVector = Icons.Default.Build,
+                            contentDescription = "Download & Select Models"
                         )
                     }
                     IconButton(
@@ -226,7 +226,7 @@ fun OllamaScreen(
                             activeHost = activeHost,
                             currentSession = currentSession,
                             availableModels = availableModels,
-                            onConfigureEndpoint = { showHostSheet = true },
+                            onConfigureEndpoint = { showSettingsSheet = true },
                             onSelectModel = { showModelSheet = true }
                         )
                     }
@@ -422,8 +422,8 @@ fun OllamaScreen(
     }
 
     // BOTTOM SHEETS / SIDE PANELS (Organized as Dialogs or Sheets inside screen structure)
-    if (showHostSheet) {
-        HostManagerSheet(
+    if (showSettingsSheet) {
+        OllamaSettingsPanel(
             hosts = hosts,
             activeHost = activeHost,
             connectionStatus = connectionStatus,
@@ -433,7 +433,7 @@ fun OllamaScreen(
             onTestConnection = { h -> viewModel.testConnection(h) },
             onDismiss = {
                 viewModel.clearConnectionStatus()
-                showHostSheet = false
+                showSettingsSheet = false
             }
         )
     }
@@ -776,10 +776,10 @@ fun ChatBubbleItem(message: ChatMessage) {
     }
 }
 
-// 1. HOST CONFIGURATION SHEET (DIALOG FORM)
+// 1. OLLAMA SETTINGS PANEL (COMPREHENSIVE CONFIGURATION DASHBOARD)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HostManagerSheet(
+fun OllamaSettingsPanel(
     hosts: List<OllamaHost>,
     activeHost: OllamaHost?,
     connectionStatus: ConnectionState,
@@ -793,195 +793,473 @@ fun HostManagerSheet(
     var url by remember { mutableStateOf("") }
     var headerName by remember { mutableStateOf("") }
     var headerValue by remember { mutableStateOf("") }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {},
         title = {
-            Text("Endpoints & Cloud Hosts", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "Settings",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Ollama Server Settings",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         },
         text = {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Saved Hosts List
-                Text("Saved Cloud Hosts:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 180.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
-                    contentPadding = PaddingValues(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(hosts) { host ->
-                        val isActive = activeHost?.id == host.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else Color.Transparent,
-                                    RoundedCornerShape(6.dp)
-                                )
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { onSelectHost(host) }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = host.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (isActive) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("[Active]", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                Text(host.url, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                // 1. Active Host and Status Area
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "ACTIVE SERVER",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = activeHost?.name ?: "No server selected",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = activeHost?.url ?: "Configure a local/remote endpoint below",
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                IconButton(
-                                    onClick = { onTestConnection(host) },
-                                    modifier = Modifier.size(24.dp)
+                            activeHost?.let { host ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Test Connection",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onDeleteHost(host) },
-                                    modifier = Modifier.size(24.dp),
-                                    enabled = hosts.size > 1 // Keep at least one host
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete Host",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
+                                    Button(
+                                        onClick = { onTestConnection(host) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(32.dp).testTag("test_active_connection_btn"),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Test Connection",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Test Ping", fontSize = 11.sp)
+                                    }
+
+                                    // Display small inline connection feedback
+                                    if (connectionStatus != ConnectionState.Idle) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(
+                                                    when (connectionStatus) {
+                                                        is ConnectionState.Testing -> MaterialTheme.colorScheme.surfaceVariant
+                                                        is ConnectionState.Success -> Color(0xFFD1FAE5)
+                                                        is ConnectionState.Error -> MaterialTheme.colorScheme.errorContainer
+                                                        else -> Color.Transparent
+                                                    }
+                                                )
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                when (connectionStatus) {
+                                                    is ConnectionState.Testing -> {
+                                                        CircularProgressIndicator(modifier = Modifier.size(10.dp), strokeWidth = 1.5.dp)
+                                                        Text("Testing...", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    is ConnectionState.Success -> {
+                                                        Icon(Icons.Default.Check, contentDescription = "OK", tint = Color(0xFF065F46), modifier = Modifier.size(12.dp))
+                                                        Text("Online", fontSize = 10.sp, color = Color(0xFF065F46), fontWeight = FontWeight.Bold)
+                                                    }
+                                                    is ConnectionState.Error -> {
+                                                        Icon(Icons.Default.Warning, contentDescription = "Error", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(12.dp))
+                                                        Text("Offline", fontSize = 10.sp, color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold)
+                                                    }
+                                                    else -> {}
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Add New Host Section
-                Text("Add Cloud Endpoint:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Friendly Name") },
-                        modifier = Modifier.fillMaxWidth().testTag("host_name_input"),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("Base URL (e.g. RunPod, Tunnels)") },
-                        placeholder = { Text("https://my-cloud-ollama.com") },
-                        modifier = Modifier.fillMaxWidth().testTag("host_url_input"),
-                        singleLine = true
-                    )
-
-                    // Optional Header (Key) details
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = headerName,
-                            onValueChange = { headerName = it },
-                            label = { Text("Header Key (Opt)") },
-                            placeholder = { Text("Authorization") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
+                // 2. Presets Quick Select
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "OLLAMA BASE URL PRESETS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        OutlinedTextField(
-                            value = headerValue,
-                            onValueChange = { headerValue = it },
-                            label = { Text("Header Value (Opt)") },
-                            placeholder = { Text("Bearer sk-...") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            if (url.isNotBlank()) {
-                                onAddHost(name, url, headerName, headerValue)
-                                name = ""
-                                url = ""
-                                headerName = ""
-                                headerValue = ""
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // Emulator Preset
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        url = "http://10.0.2.2:11434"
+                                        name = "Local PC (Emulator)"
+                                    },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(Icons.Default.Home, contentDescription = "Emulator", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text("Emulator Host", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("10.0.2.2", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                        },
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .testTag("add_host_submit"),
-                        enabled = url.isNotBlank()
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = "Add Icon", modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Endpoint", fontSize = 13.sp)
+
+                            // Localhost Preset
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        url = "http://127.0.0.1:11434"
+                                        name = "Ollama (Direct On-Device)"
+                                    },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(Icons.Default.Build, contentDescription = "On Device", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text("On-Device Local", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("127.0.0.1", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+
+                            // Lan/Cloud Preset
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        url = "http://192.168.1."
+                                        name = "Home LAN Server"
+                                    },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = "LAN IP", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text("LAN Server IP", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("192.168.x.x", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
                 }
 
-                // Connection test feedback area
-                AnimatedVisibility(visible = connectionStatus != ConnectionState.Idle) {
-                    Surface(
-                        color = when (connectionStatus) {
-                            is ConnectionState.Testing -> MaterialTheme.colorScheme.surfaceVariant
-                            is ConnectionState.Success -> Color(0xFFD1FAE5)
-                            is ConnectionState.Error -> MaterialTheme.colorScheme.errorContainer
-                            else -> Color.Transparent
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                // 3. Custom Input Form
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "CONFIGURE CUSTOM INSTANCE",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Friendly Name (e.g. My PC Ollama)") },
+                            modifier = Modifier.fillMaxWidth().testTag("host_name_input"),
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+
+                        OutlinedTextField(
+                            value = url,
+                            onValueChange = { url = it },
+                            label = { Text("Ollama Base URL") },
+                            placeholder = { Text("http://10.0.2.2:11434") },
+                            modifier = Modifier.fillMaxWidth().testTag("host_url_input"),
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                        )
+
+                        // Expandable Advanced Header configurations
                         Row(
-                            modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .clickable { showAdvanced = !showAdvanced }
+                                .padding(vertical = 4.dp)
                         ) {
-                            when (connectionStatus) {
-                                is ConnectionState.Testing -> {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    Text("Testing connection...", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                is ConnectionState.Success -> {
-                                    Icon(imageVector = Icons.Default.Check, contentDescription = "Success", tint = Color(0xFF065F46), modifier = Modifier.size(18.dp))
-                                    Text(connectionStatus.message, fontSize = 12.sp, color = Color(0xFF065F46))
-                                }
-                                is ConnectionState.Error -> {
-                                    Icon(imageVector = Icons.Default.Warning, contentDescription = "Error", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
-                                    Text(connectionStatus.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.onErrorContainer)
-                                }
-                                else -> {}
+                            Icon(
+                                imageVector = if (showAdvanced) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Toggle Advanced Headers",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Advanced Headers / Authorization Keys",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        AnimatedVisibility(visible = showAdvanced) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = headerName,
+                                    onValueChange = { headerName = it },
+                                    label = { Text("Header Key") },
+                                    placeholder = { Text("Authorization") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                OutlinedTextField(
+                                    value = headerValue,
+                                    onValueChange = { headerValue = it },
+                                    label = { Text("Header Value") },
+                                    placeholder = { Text("Bearer sk-...") },
+                                    modifier = Modifier.weight(1.3f),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
                             }
+                        }
+
+                        Button(
+                            onClick = {
+                                if (url.isNotBlank()) {
+                                    val finalName = name.ifBlank {
+                                        val hostPart = url.substringAfter("://").substringBefore("/")
+                                        "Ollama Server ($hostPart)"
+                                    }
+                                    onAddHost(finalName, url.trim(), headerName, headerValue)
+                                    name = ""
+                                    url = ""
+                                    headerName = ""
+                                    headerValue = ""
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .testTag("add_host_submit"),
+                            enabled = url.isNotBlank(),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Add, contentDescription = "Add Icon", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Save Server Endpoint", fontSize = 13.sp)
+                        }
+                    }
+                }
+
+                // 4. Saved Connections Registry
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "SAVED SERVER ENDPOINTS (${hosts.size})",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (hosts.isEmpty()) {
+                            Text(
+                                "No custom endpoints saved yet.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                                    .padding(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                hosts.forEach { host ->
+                                    val isActive = activeHost?.id == host.id
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.Transparent
+                                            )
+                                            .clickable { onSelectHost(host) }
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = host.name,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                if (isActive) {
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .background(Color(0xFF10B981), CircleShape)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = host.url,
+                                                fontSize = 11.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            IconButton(
+                                                onClick = { onTestConnection(host) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Refresh,
+                                                    contentDescription = "Test connection",
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onDeleteHost(host) },
+                                                modifier = Modifier.size(28.dp),
+                                                enabled = hosts.size > 1 // Retain at least one
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete configuration",
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = if (hosts.size > 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Connection Troubleshooting Quick-Guide
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Connection Help",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                                Text(
+                                    text = "Troubleshooting Local Host Connections",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "1. Windows/Mac Setup: By default, local Ollama listens only to requests from the same computer (localhost). To let your Android app connect, you must bind Ollama to all interfaces.\n" +
+                                        "  • Windows: Exit Ollama tray. Open cmd and run:\n" +
+                                        "    set OLLAMA_HOST=0.0.0.0\n" +
+                                        "    ollama serve\n" +
+                                        "  • Mac/Linux: Stop Ollama service. In Terminal run:\n" +
+                                        "    OLLAMA_HOST=0.0.0.0 ollama serve\n" +
+                                        "2. Emulator Connection: Use the IP preset 10.0.2.2. It maps directly to your development host machine's port 11434.",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 14.sp
+                            )
                         }
                     }
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_host_dialog")) {
-                Text("Close")
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_settings_dialog")) {
+                Text("Close Settings")
             }
         }
     )
