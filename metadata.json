@@ -1,0 +1,6 @@
+{
+  "name": "Ollama Client",
+  "description": "A feature-rich UI client for interacting with hosted Ollama APIs. Features custom endpoints, real-time performance stats, local database storage, and model management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
