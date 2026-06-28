@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,6 +74,9 @@ fun OllamaScreen(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showModelSheet by remember { mutableStateOf(false) }
     var showSessionSheet by remember { mutableStateOf(false) }
+    var showModelDropdown by remember { mutableStateOf(false) }
+
+    var activeTab by remember { mutableStateOf("Agent") }
 
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -90,78 +94,7 @@ fun OllamaScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Ollama Cloud",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.SansSerif
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            // Online/Offline status light
-                            val isConnected = availableModels.isNotEmpty()
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        if (isConnected) Color(0xFF10B981) else Color(0xFFEF4444),
-                                        CircleShape
-                                    )
-                            )
-                            Text(
-                                text = activeHost?.let {
-                                    val shortUrl = it.url.removePrefix("http://").removePrefix("https://").substringBefore(":")
-                                    "${it.name} ($shortUrl)"
-                                } ?: "No Host Connected",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { showSettingsSheet = true },
-                        modifier = Modifier.testTag("action_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Ollama Server Settings",
-                            tint = if (activeHost != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(
-                        onClick = { showModelSheet = true },
-                        modifier = Modifier.testTag("action_models_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Build,
-                            contentDescription = "Download & Select Models"
-                        )
-                    }
-                    IconButton(
-                        onClick = { showSessionSheet = true },
-                        modifier = Modifier.testTag("action_sessions_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.List,
-                            contentDescription = "Saved Chat Histories"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFF5F5F5)
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -171,184 +104,669 @@ fun OllamaScreen(
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Active Model Indicator bar
+                // 1. TOP CUSTOM BAR (Matches screenshot precisely)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    // Left side button: circular profile background with person icon
+                    IconButton(
+                        onClick = { showSettingsSheet = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White)
+                            .testTag("action_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = "Ollama Server Settings",
+                            tint = if (isSystemInDarkTheme()) Color.White else Color.Black,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    // Center segmented control [ Tarefas | Agent ]
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFEFEFEF))
+                            .padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Tarefas tab
+                        val isTarefasSelected = activeTab == "Tarefas"
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (isTarefasSelected) {
+                                        if (isSystemInDarkTheme()) Color(0xFF2C2C2E) else Color.White
+                                    } else Color.Transparent
+                                )
+                                .clickable { activeTab = "Tarefas" }
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Tarefas",
+                                fontSize = 14.sp,
+                                fontWeight = if (isTarefasSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSystemInDarkTheme()) Color.White else Color.Black
+                            )
+                        }
+
+                        // Agent tab
+                        val isAgentSelected = activeTab == "Agent"
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (isAgentSelected) {
+                                        if (isSystemInDarkTheme()) Color(0xFF2C2C2E) else Color.White
+                                    } else Color.Transparent
+                                )
+                                .clickable { activeTab = "Agent" }
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Agent",
+                                fontSize = 14.sp,
+                                fontWeight = if (isAgentSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSystemInDarkTheme()) Color.White else Color.Black
+                            )
+                        }
+                    }
+
+                    // Right side button: circular options background with three dots
+                    var showOptionsMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(
+                            onClick = { showOptionsMenu = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White)
+                                .testTag("action_more_button")
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val dotColor = if (isSystemInDarkTheme()) Color.White else Color.Black
+                                Box(modifier = Modifier.size(4.dp).background(dotColor, CircleShape))
+                                Box(modifier = Modifier.size(4.dp).background(dotColor, CircleShape))
+                                Box(modifier = Modifier.size(4.dp).background(dotColor, CircleShape))
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showOptionsMenu,
+                            onDismissRequest = { showOptionsMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Download & Select Models") },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    showModelSheet = true
+                                },
+                                leadingIcon = { Icon(Icons.Default.Build, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Clear Current Chat") },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    viewModel.clearCurrentChat()
+                                },
+                                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) }
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Configure Ollama Server") },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    showSettingsSheet = true
+                                },
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }
+                            )
+                        }
+                    }
+                }
+
+                // Active Model Indicator bar with Dropdown Menu
                 AnimatedVisibility(
-                    visible = currentSession != null,
+                    visible = activeTab == "Agent",
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f))
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(horizontal = 24.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Model: ${currentSession?.model ?: "None selected"}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Temp: ${currentSession?.temperature ?: 0.7f}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Clear Session logs",
+                        Box {
+                            Row(
                                 modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable { viewModel.clearCurrentChat() }
-                                    .testTag("clear_chat_button"),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { 
+                                        viewModel.refreshModels() // fetch latest models
+                                        showModelDropdown = true 
+                                    }
+                                    .padding(vertical = 4.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Model: ${currentSession?.model?.substringAfterLast("/") ?: "Select Model"}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Select Model Dropdown",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
 
-                // Main Message Feed
-                if (messages.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AmbientEmptyState(
-                            activeHost = activeHost,
-                            currentSession = currentSession,
-                            availableModels = availableModels,
-                            onConfigureEndpoint = { showSettingsSheet = true },
-                            onSelectModel = { showModelSheet = true }
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(messages) { msg ->
-                            if (msg.role != "system") {
-                                ChatBubbleItem(message = msg)
+                            DropdownMenu(
+                                expanded = showModelDropdown,
+                                onDismissRequest = { showModelDropdown = false },
+                                modifier = Modifier.widthIn(max = 280.dp)
+                            ) {
+                                if (isFetchingModels) {
+                                    DropdownMenuItem(
+                                        text = { 
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                                Text("Fetching models...")
+                                            }
+                                        },
+                                        onClick = {}
+                                    )
+                                } else if (availableModels.isEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("No models found. Click to refresh") },
+                                        onClick = { viewModel.refreshModels() }
+                                    )
+                                } else {
+                                    availableModels.forEach { model ->
+                                        val isCurrent = currentSession?.model == model.name
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = model.name.substringAfterLast("/"),
+                                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = "Size: ${formatBytes(model.size ?: 0)} | Format: ${model.details?.format ?: "N/A"}",
+                                                            fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    if (isCurrent) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = "Active",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = {
+                                                showModelDropdown = false
+                                                viewModel.createNewSession(
+                                                    modelName = model.name,
+                                                    systemPrompt = currentSession?.systemPrompt ?: "You are a helpful, respectful, and honest assistant.",
+                                                    temperature = currentSession?.temperature ?: 0.7f
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (currentSession != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Temp: ${currentSession?.temperature ?: 0.7f}",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Clear Session logs",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { viewModel.clearCurrentChat() }
+                                        .testTag("clear_chat_button"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
                 }
 
-                // Error Indicator
-                AnimatedVisibility(visible = sendError != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier.fillMaxWidth()
+                // MAIN CONTENT SWAP
+                if (activeTab == "Tarefas") {
+                    // --- TAREFAS/SESSIONS HISTORY SCREEN ---
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = "Error icon",
-                                tint = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = sendError ?: "",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f)
-                            )
+                        Text(
+                            text = "Minhas Conversas & Tarefas",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = if (isSystemInDarkTheme()) Color.White else Color.Black
+                        )
+
+                        if (sessions.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.List,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Text(
+                                        text = "Nenhuma conversa gravada ainda.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 14.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "Configura o servidor e inicia um chat para gravar!",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        fontSize = 12.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(sessions) { session ->
+                                    val isSelected = currentSession?.id == session.id
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                viewModel.selectSession(session)
+                                                activeTab = "Agent"
+                                            },
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isSelected) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                            } else {
+                                                if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White
+                                            }
+                                        ),
+                                        shape = RoundedCornerShape(16.dp),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = session.title,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 15.sp,
+                                                        color = if (isSystemInDarkTheme()) Color.White else Color.Black
+                                                    )
+                                                    if (isSelected) {
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(8.dp)
+                                                                .background(Color(0xFF10B981), CircleShape)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = "Model: ${session.model.substringAfterLast("/")}",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+
+                                            IconButton(
+                                                onClick = { viewModel.deleteSession(session) },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete Session",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                }
+                } else {
+                    // --- ACTIVE AGENT CHAT FEED SCREEN ---
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) {
+                        if (messages.isEmpty()) {
+                            // Display beautiful onboarding-themed greeting (exact matches to screenshot)
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item {
+                                    // The primary incoming onboarding assistant bubble
+                                    Surface(
+                                        color = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFEFEFEF),
+                                        shape = RoundedCornerShape(20.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.88f)
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(20.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = "👋 Olá, estou online.",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 16.sp,
+                                                color = if (isSystemInDarkTheme()) Color.White else Color.Black
+                                            )
 
-                // Message Input Dock
-                Surface(
-                    tonalElevation = 8.dp,
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                                            Text(
+                                                text = "Sou o seu agent pessoal com o meu próprio computador e memória — sempre ligado, sempre a aprender.\n\n" +
+                                                        "Vamos começar pelo básico: dê-me um nome e diga-me no que gostaria que eu o ajudasse. Quanto mais me ensinar, melhor me torno.",
+                                                fontSize = 15.sp,
+                                                lineHeight = 22.sp,
+                                                color = if (isSystemInDarkTheme()) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    // Active configuration instructions
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 12.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White
+                                        ),
+                                        shape = RoundedCornerShape(20.dp),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(20.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Info,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = "Instruções de Configuração",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp
+                                                )
+                                            }
+
+                                            val isConnected = availableModels.isNotEmpty()
+                                            Text(
+                                                text = if (isConnected) {
+                                                    "✓ Servidor Ollama Conectado! Selecione um modelo clicando no botão '+' ou configure no menu de três pontos."
+                                                } else {
+                                                    "✗ Nenhum servidor ou modelo detetado. Clique no ícone do perfil à esquerda para configurar o seu servidor Ollama."
+                                                },
+                                                fontSize = 13.sp,
+                                                color = if (isConnected) Color(0xFF10B981) else MaterialTheme.colorScheme.error
+                                            )
+
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Button(
+                                                    onClick = { showSettingsSheet = true },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = MaterialTheme.colorScheme.primary
+                                                    )
+                                                ) {
+                                                    Text("Configurar Servidor", fontSize = 12.sp)
+                                                }
+
+                                                OutlinedButton(
+                                                    onClick = { showModelSheet = true },
+                                                    shape = RoundedCornerShape(12.dp)
+                                                ) {
+                                                    Text("Selecionar Modelo", fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(messages) { msg ->
+                                    if (msg.role != "system") {
+                                        ChatBubbleItem(message = msg)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Error Indicator
+                    AnimatedVisibility(visible = sendError != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = "Error icon",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = sendError ?: "",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    // FLOATING PILL MESSAGE INPUT (Matches screenshot precisely)
                     Row(
                         modifier = Modifier
                             .navigationBarsPadding()
                             .imePadding()
-                            .padding(12.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                             .fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TextField(
-                            value = inputText,
-                            onValueChange = { inputText = it },
-                            placeholder = { Text("Ask your cloud model...") },
+                        Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("message_input"),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = TextFieldDefaults.colors(
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                disabledIndicatorColor = Color.Transparent
-                            ),
-                            maxLines = 4,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
-                                imeAction = ImeAction.Send
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (inputText.isNotBlank() && !isSendingMessage) {
-                                        viewModel.sendMessage(inputText)
-                                        inputText = ""
-                                        focusManager.clearFocus()
-                                        keyboardController?.hide()
-                                    }
-                                }
-                            ),
-                            enabled = !isSendingMessage && currentSession != null
-                        )
-
-                        FloatingActionButton(
-                            onClick = {
-                                if (inputText.isNotBlank() && !isSendingMessage) {
-                                    viewModel.sendMessage(inputText)
-                                    inputText = ""
-                                    focusManager.clearFocus()
-                                    keyboardController?.hide()
-                                }
-                            },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("send_button"),
-                            elevation = FloatingActionButtonDefaults.elevation(0.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.05f),
+                                    shape = RoundedCornerShape(28.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (isSendingMessage) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
+                            // Left '+' button
+                            IconButton(
+                                onClick = { showModelSheet = true },
+                                modifier = Modifier.size(40.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Default.Send,
-                                    contentDescription = "Send Message",
-                                    modifier = Modifier.size(20.dp)
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Select model",
+                                    tint = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.7f) else Color.Black.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(22.dp)
                                 )
+                            }
+
+                            // Input Text Field
+                            TextField(
+                                value = inputText,
+                                onValueChange = { inputText = it },
+                                placeholder = {
+                                    Text(
+                                        text = "Enviar mensagem para Manus...",
+                                        fontSize = 14.sp,
+                                        color = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.4f) else Color.Black.copy(alpha = 0.35f)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("message_input"),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
+                                    focusedTextColor = if (isSystemInDarkTheme()) Color.White else Color.Black,
+                                    unfocusedTextColor = if (isSystemInDarkTheme()) Color.White else Color.Black
+                                ),
+                                maxLines = 4,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Text,
+                                    imeAction = ImeAction.Send
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onSend = {
+                                        if (inputText.isNotBlank() && !isSendingMessage && currentSession != null) {
+                                            viewModel.sendMessage(inputText)
+                                            inputText = ""
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                        }
+                                    }
+                                ),
+                                enabled = !isSendingMessage && currentSession != null
+                            )
+
+                            // Right Side Action inside pill: Microphone when empty, Send when has text
+                            val hasText = inputText.isNotBlank()
+                            IconButton(
+                                onClick = {
+                                    if (hasText) {
+                                        if (!isSendingMessage && currentSession != null) {
+                                            viewModel.sendMessage(inputText)
+                                            inputText = ""
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                        }
+                                    } else {
+                                        // Fun speech activation trigger
+                                        inputText = "Olá! Como posso ajudar-te hoje?"
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("send_button"),
+                                enabled = !isSendingMessage && (hasText || currentSession != null)
+                            ) {
+                                if (isSendingMessage) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else if (hasText) {
+                                    Icon(
+                                        imageVector = Icons.Default.Send,
+                                        contentDescription = "Send Message",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    // Voice mic icon from screenshot using robust text emoji rendering
+                                    Text(
+                                        text = "🎙️",
+                                        fontSize = 18.sp,
+                                        modifier = Modifier.padding(2.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -689,31 +1107,31 @@ fun ChatBubbleItem(message: ChatMessage) {
         contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(0.85f),
+            modifier = Modifier.fillMaxWidth(0.88f),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
         ) {
+            val isDark = isSystemInDarkTheme()
+            val bubbleBg = if (isUser) {
+                if (isDark) Color(0xFF2C2C2E) else Color.White
+            } else {
+                if (isDark) Color(0xFF1C1C1E) else Color(0xFFEFEFEF)
+            }
+            val bubbleTextColor = if (isDark) Color.White else Color(0xFF1D1B20)
+
             Surface(
-                color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                tonalElevation = if (isUser) 0.dp else 2.dp,
-                shape = RoundedCornerShape(
-                    topStart = 16.dp,
-                    topEnd = 16.dp,
-                    bottomStart = if (isUser) 16.dp else 4.dp,
-                    bottomEnd = if (isUser) 4.dp else 16.dp
-                ),
-                border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                color = bubbleBg,
+                shape = RoundedCornerShape(20.dp),
+                border = if (isUser && !isDark) BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.05f)) else null,
                 modifier = Modifier.testTag(if (isUser) "user_message_bubble" else "assistant_message_bubble")
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Chat content text
-                    Text(
+                    // Chat content text with Markdown support
+                    MarkdownText(
                         text = message.content,
-                        fontSize = 14.sp,
-                        color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        lineHeight = 20.sp
+                        color = bubbleTextColor
                     )
 
                     // Stream thinking indicator
@@ -1524,4 +1942,217 @@ fun SessionManagerSheet(
             }
         }
     )
+}
+
+// Custom Markdown rendering components
+@Composable
+fun MarkdownText(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val codeBlockBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF0F0F0)
+    val inlineCodeBg = if (isDark) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)
+
+    val blocks = remember(text) { parseMarkdownBlocks(text) }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        blocks.forEach { block ->
+            when (block) {
+                is MarkdownBlock.CodeBlock -> {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        color = codeBlockBg,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.5.dp, color.copy(alpha = 0.15f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            if (block.language.isNotBlank()) {
+                                Text(
+                                    text = block.language,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = color.copy(alpha = 0.5f),
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                            }
+                            Text(
+                                text = block.code,
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (isDark) Color(0xFF9CDCFE) else Color(0xFF0969DA),
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+                }
+                is MarkdownBlock.Header -> {
+                    Text(
+                        text = parseInlineMarkdown(block.text, inlineCodeBg),
+                        fontSize = when (block.level) {
+                            1 -> 20.sp
+                            2 -> 18.sp
+                            else -> 16.sp
+                        },
+                        fontWeight = FontWeight.Bold,
+                        color = color,
+                        lineHeight = 24.sp,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    )
+                }
+                is MarkdownBlock.BulletItem -> {
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "•",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = color
+                        )
+                        Text(
+                            text = parseInlineMarkdown(block.text, inlineCodeBg),
+                            fontSize = 15.sp,
+                            color = color,
+                            lineHeight = 22.sp
+                        )
+                    }
+                }
+                is MarkdownBlock.Paragraph -> {
+                    Text(
+                        text = parseInlineMarkdown(block.text, inlineCodeBg),
+                        fontSize = 15.sp,
+                        color = color,
+                        lineHeight = 22.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+sealed class MarkdownBlock {
+    data class Paragraph(val text: String) : MarkdownBlock()
+    data class Header(val text: String, val level: Int) : MarkdownBlock()
+    data class BulletItem(val text: String) : MarkdownBlock()
+    data class CodeBlock(val code: String, val language: String) : MarkdownBlock()
+}
+
+fun parseMarkdownBlocks(text: String): List<MarkdownBlock> {
+    val blocks = mutableListOf<MarkdownBlock>()
+    val lines = text.split("\n")
+    var inCodeBlock = false
+    val currentCode = StringBuilder()
+    var codeLanguage = ""
+
+    for (line in lines) {
+        if (line.trimStart().startsWith("```")) {
+            if (inCodeBlock) {
+                // End code block
+                blocks.add(MarkdownBlock.CodeBlock(currentCode.toString().trimEnd(), codeLanguage))
+                currentCode.setLength(0)
+                codeLanguage = ""
+                inCodeBlock = false
+            } else {
+                // Start code block
+                codeLanguage = line.trimStart().removePrefix("```").trim()
+                inCodeBlock = true
+            }
+        } else if (inCodeBlock) {
+            currentCode.append(line).append("\n")
+        } else {
+            val trimmedLine = line.trim()
+            if (trimmedLine.isEmpty()) continue
+
+            if (trimmedLine.startsWith("#")) {
+                val level = trimmedLine.takeWhile { it == '#' }.length
+                val headerText = trimmedLine.drop(level).trim()
+                blocks.add(MarkdownBlock.Header(headerText, level))
+            } else if (trimmedLine.startsWith("- ") || trimmedLine.startsWith("* ")) {
+                val bulletText = trimmedLine.substring(2).trim()
+                blocks.add(MarkdownBlock.BulletItem(bulletText))
+            } else {
+                blocks.add(MarkdownBlock.Paragraph(line))
+            }
+        }
+    }
+
+    if (inCodeBlock) {
+        blocks.add(MarkdownBlock.CodeBlock(currentCode.toString().trimEnd(), codeLanguage))
+    }
+
+    return blocks
+}
+
+fun parseInlineMarkdown(text: String, inlineCodeBg: Color): androidx.compose.ui.text.AnnotatedString {
+    return androidx.compose.ui.text.buildAnnotatedString {
+        var i = 0
+        while (i < text.length) {
+            when {
+                // Bold-Italic (***text***)
+                text.startsWith("***", i) && text.indexOf("***", i + 3) != -1 -> {
+                    val end = text.indexOf("***", i + 3)
+                    val content = text.substring(i + 3, end)
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
+                    append(content)
+                    pop()
+                    i = end + 3
+                }
+                // Bold (**text**)
+                text.startsWith("**", i) && text.indexOf("**", i + 2) != -1 -> {
+                    val end = text.indexOf("**", i + 2)
+                    val content = text.substring(i + 2, end)
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
+                    append(content)
+                    pop()
+                    i = end + 2
+                }
+                // Italic (*text*)
+                text.startsWith("*", i) && text.indexOf("*", i + 1) != -1 -> {
+                    val end = text.indexOf("*", i + 1)
+                    val content = text.substring(i + 1, end)
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
+                    append(content)
+                    pop()
+                    i = end + 1
+                }
+                // Italic (_text_)
+                text.startsWith("_", i) && text.indexOf("_", i + 1) != -1 -> {
+                    val end = text.indexOf("_", i + 1)
+                    val content = text.substring(i + 1, end)
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
+                    append(content)
+                    pop()
+                    i = end + 1
+                }
+                // Inline Code (`code`)
+                text.startsWith("`", i) && text.indexOf("`", i + 1) != -1 -> {
+                    val end = text.indexOf("`", i + 1)
+                    val content = text.substring(i + 1, end)
+                    pushStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            background = inlineCodeBg,
+                            fontSize = 13.sp
+                        )
+                    )
+                    append(content)
+                    pop()
+                    i = end + 1
+                }
+                else -> {
+                    append(text[i])
+                    i++
+                }
+            }
+        }
+    }
 }

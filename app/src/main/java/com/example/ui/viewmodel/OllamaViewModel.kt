@@ -103,7 +103,14 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
             _currentSession.collectLatest { session ->
                 if (session != null) {
                     repository.getMessagesForSession(session.id).collectLatest { msgs ->
-                        _messages.value = msgs
+                        val systemMsg = msgs.firstOrNull { it.role == "system" }
+                        val conversationalMsgs = msgs.filter { it.role != "system" }
+                        val limitedConversational = conversationalMsgs.takeLast(10)
+                        _messages.value = if (systemMsg != null) {
+                            listOf(systemMsg) + limitedConversational
+                        } else {
+                            limitedConversational
+                        }
                     }
                 } else {
                     _messages.value = emptyList()
@@ -300,10 +307,17 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
             repository.insertMessage(userMessage)
 
             // 2. Fetch all messages for context (system + history)
-            // Retrieve actual DB messages to prepare payload
-            val fullHistory = _messages.value.map {
+            // Retrieve actual DB messages to prepare payload, limited to at most the last 10 messages
+            val systemMsg = _messages.value.firstOrNull { it.role == "system" }
+            val conversationalMsgs = _messages.value.filter { it.role != "system" && !(it.role == "user" && it.content == content.trim()) }
+            val limitedHistory = conversationalMsgs.takeLast(9).map {
                 OllamaChatMessage(role = it.role, content = it.content)
-            } + OllamaChatMessage(role = "user", content = content.trim())
+            }
+            val fullHistory = if (systemMsg != null) {
+                listOf(OllamaChatMessage(role = "system", content = systemMsg.content)) + limitedHistory + OllamaChatMessage(role = "user", content = content.trim())
+            } else {
+                limitedHistory + OllamaChatMessage(role = "user", content = content.trim())
+            }
 
             // 3. Create a pending assistant response message
             val assistantPlaceholder = ChatMessage(
