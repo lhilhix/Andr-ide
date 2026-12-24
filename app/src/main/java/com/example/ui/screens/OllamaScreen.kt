@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,9 +42,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.db.ChatMessage
 import com.example.data.db.ChatSession
 import com.example.data.db.OllamaHost
+import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.ConnectionState
 import com.example.ui.viewmodel.OllamaViewModel
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,11 +75,16 @@ fun OllamaScreen(
     val isSendingMessage by viewModel.isSendingMessage.collectAsStateWithLifecycle()
     val sendError by viewModel.sendError.collectAsStateWithLifecycle()
 
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val useDynamicColors by viewModel.useDynamicColors.collectAsStateWithLifecycle()
+
     // Sheet states
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showModelSheet by remember { mutableStateOf(false) }
     var showSessionSheet by remember { mutableStateOf(false) }
     var showModelDropdown by remember { mutableStateOf(false) }
+    var sessionToRename by remember { mutableStateOf<ChatSession?>(null) }
+    var renameSessionTitle by remember { mutableStateOf("") }
 
     var activeTab by remember { mutableStateOf("Agent") }
 
@@ -237,7 +247,7 @@ fun OllamaScreen(
                     }
                 }
 
-                // Active Model Indicator bar with Dropdown Menu
+                // Active Model Selector Dropdown Component
                 AnimatedVisibility(
                     visible = activeTab == "Agent",
                     enter = fadeIn() + expandVertically(),
@@ -246,58 +256,120 @@ fun OllamaScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 6.dp),
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Box {
-                            Row(
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { 
-                                        viewModel.refreshModels() // fetch latest models
-                                        showModelDropdown = true 
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        viewModel.refreshModels()
+                                        showModelDropdown = true
                                     }
-                                    .padding(vertical = 4.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    .testTag("model_selector_dropdown_trigger")
                             ) {
-                                Text(
-                                    text = "Model: ${currentSession?.model?.substringAfterLast("/") ?: "Select Model"}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Select Model Dropdown",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Face,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = currentSession?.model?.substringAfterLast("/") ?: availableModels.firstOrNull()?.name?.substringAfterLast("/") ?: "Select Model",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Select Model Dropdown",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
 
                             DropdownMenu(
                                 expanded = showModelDropdown,
                                 onDismissRequest = { showModelDropdown = false },
-                                modifier = Modifier.widthIn(max = 280.dp)
+                                modifier = Modifier
+                                    .widthIn(min = 240.dp, max = 320.dp)
+                                    .testTag("model_selector_dropdown_menu")
                             ) {
+                                // Header with refresh action
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "AVAILABLE MODELS",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    IconButton(
+                                        onClick = { viewModel.refreshModels() },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Refresh models list",
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                HorizontalDivider()
+
                                 if (isFetchingModels) {
                                     DropdownMenuItem(
-                                        text = { 
+                                        text = {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier.padding(vertical = 6.dp)
                                             ) {
-                                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                                Text("Fetching models...")
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text("Fetching models from Ollama...", fontSize = 13.sp)
                                             }
                                         },
                                         onClick = {}
                                     )
                                 } else if (availableModels.isEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text("No models found. Click to refresh") },
+                                        text = {
+                                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                                Text(
+                                                    "No models found",
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = 13.sp,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                                Text(
+                                                    "Check endpoint or pull a model",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        },
                                         onClick = { viewModel.refreshModels() }
                                     )
                                 } else {
@@ -313,11 +385,12 @@ fun OllamaScreen(
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         Text(
                                                             text = model.name.substringAfterLast("/"),
-                                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                            fontSize = 13.sp,
                                                             color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                         )
                                                         Text(
-                                                            text = "Size: ${formatBytes(model.size ?: 0)} | Format: ${model.details?.format ?: "N/A"}",
+                                                            text = "Size: ${formatBytes(model.size ?: 0)} • ${model.details?.family ?: model.details?.format ?: "model"}",
                                                             fontSize = 11.sp,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
@@ -325,20 +398,16 @@ fun OllamaScreen(
                                                     if (isCurrent) {
                                                         Icon(
                                                             imageVector = Icons.Default.Check,
-                                                            contentDescription = "Active",
+                                                            contentDescription = "Active Model",
                                                             tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                     }
                                                 }
                                             },
                                             onClick = {
                                                 showModelDropdown = false
-                                                viewModel.createNewSession(
-                                                    modelName = model.name,
-                                                    systemPrompt = currentSession?.systemPrompt ?: "You are a helpful, respectful, and honest assistant.",
-                                                    temperature = currentSession?.temperature ?: 0.7f
-                                                )
+                                                viewModel.updateModel(model.name)
                                             }
                                         )
                                     }
@@ -373,19 +442,56 @@ fun OllamaScreen(
                 // MAIN CONTENT SWAP
                 if (activeTab == "Tarefas") {
                     // --- TAREFAS/SESSIONS HISTORY SCREEN ---
+                    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()) }
+
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = "Minhas Conversas & Tarefas",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = if (isSystemInDarkTheme()) Color.White else Color.Black
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Minhas Conversas & Tarefas",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${sessions.size} conversas guardadas localmente (Room DB)",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    val defaultModel = availableModels.firstOrNull()?.name ?: "llama3.2:latest"
+                                    viewModel.createNewSession(
+                                        modelName = defaultModel,
+                                        systemPrompt = "You are a helpful, respectful, and honest assistant.",
+                                        temperature = 0.7f
+                                    )
+                                    activeTab = "Agent"
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("new_chat_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "New Chat",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Novo Chat", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
 
                         if (sessions.isEmpty()) {
                             Box(
@@ -399,7 +505,7 @@ fun OllamaScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.List,
+                                        imageVector = Icons.AutoMirrored.Filled.List,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                         modifier = Modifier.size(48.dp)
@@ -411,7 +517,7 @@ fun OllamaScreen(
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "Configura o servidor e inicia um chat para gravar!",
+                                        text = "Configura o servidor e inicia um chat para gravar na base de dados local!",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         fontSize = 12.sp,
                                         textAlign = TextAlign.Center
@@ -420,70 +526,148 @@ fun OllamaScreen(
                             }
                         } else {
                             LazyColumn(
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                items(sessions) { session ->
+                                items(sessions, key = { it.id }) { session ->
                                     val isSelected = currentSession?.id == session.id
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
                                             .clickable {
                                                 viewModel.selectSession(session)
                                                 activeTab = "Agent"
-                                            },
+                                            }
+                                            .testTag("session_card_${session.id}"),
                                         colors = CardDefaults.cardColors(
                                             containerColor = if (isSelected) {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                                             } else {
-                                                if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                             }
                                         ),
                                         shape = RoundedCornerShape(16.dp),
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                        border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
                                     ) {
-                                        Row(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                                .padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
                                                     Text(
                                                         text = session.title,
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 15.sp,
-                                                        color = if (isSystemInDarkTheme()) Color.White else Color.Black
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1
                                                     )
                                                     if (isSelected) {
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(8.dp)
-                                                                .background(Color(0xFF10B981), CircleShape)
+                                                        Surface(
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.padding(horizontal = 2.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "ATIVO",
+                                                                fontSize = 9.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    // Rename button
+                                                    IconButton(
+                                                        onClick = {
+                                                            sessionToRename = session
+                                                            renameSessionTitle = session.title
+                                                        },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Edit,
+                                                            contentDescription = "Rename Session",
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+
+                                                    // Delete button
+                                                    IconButton(
+                                                        onClick = { viewModel.deleteSession(session) },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = "Delete Session",
+                                                            tint = MaterialTheme.colorScheme.error,
+                                                            modifier = Modifier.size(16.dp)
                                                         )
                                                     }
                                                 }
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = "Model: ${session.model.substringAfterLast("/")}",
-                                                    fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
                                             }
 
-                                            IconButton(
-                                                onClick = { viewModel.deleteSession(session) },
-                                                modifier = Modifier.size(32.dp)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Delete,
-                                                    contentDescription = "Delete Session",
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = MaterialTheme.colorScheme.surface
+                                                    ) {
+                                                        Text(
+                                                            text = session.model.substringAfterLast("/"),
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = dateFormat.format(Date(session.createdAt)),
+                                                        fontSize = 11.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+
+                                                TextButton(
+                                                    onClick = {
+                                                        viewModel.selectSession(session)
+                                                        activeTab = "Agent"
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                    modifier = Modifier.height(28.dp).testTag("resume_session_${session.id}")
+                                                ) {
+                                                    Text("Continuar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -647,6 +831,53 @@ fun OllamaScreen(
                         }
                     }
 
+                    // Real-time Stop Generation Floating Chip
+                    AnimatedVisibility(
+                        visible = isSendingMessage,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Surface(
+                                onClick = { viewModel.stopGeneration() },
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isSystemInDarkTheme()) Color(0xFF2C2C2E) else Color.White,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                                shadowElevation = 3.dp,
+                                modifier = Modifier.testTag("stop_generation_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(MaterialTheme.colorScheme.error, CircleShape)
+                                    )
+                                    Text(
+                                        text = "Parar Geração",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSystemInDarkTheme()) Color.White else Color.Black
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Stop generation",
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // FLOATING PILL MESSAGE INPUT (Matches screenshot precisely)
                     Row(
                         modifier = Modifier
@@ -689,7 +920,7 @@ fun OllamaScreen(
                                 onValueChange = { inputText = it },
                                 placeholder = {
                                     Text(
-                                        text = "Enviar mensagem para Manus...",
+                                        text = if (isSendingMessage) "Ollama a gerar resposta..." else "Enviar mensagem para Manus...",
                                         fontSize = 14.sp,
                                         color = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.4f) else Color.Black.copy(alpha = 0.35f)
                                     )
@@ -725,12 +956,14 @@ fun OllamaScreen(
                                 enabled = !isSendingMessage && currentSession != null
                             )
 
-                            // Right Side Action inside pill: Microphone when empty, Send when has text
+                            // Right Side Action inside pill: Stop button while streaming, Send when has text, Microphone when empty
                             val hasText = inputText.isNotBlank()
                             IconButton(
                                 onClick = {
-                                    if (hasText) {
-                                        if (!isSendingMessage && currentSession != null) {
+                                    if (isSendingMessage) {
+                                        viewModel.stopGeneration()
+                                    } else if (hasText) {
+                                        if (currentSession != null) {
                                             viewModel.sendMessage(inputText)
                                             inputText = ""
                                             focusManager.clearFocus()
@@ -744,17 +977,30 @@ fun OllamaScreen(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .testTag("send_button"),
-                                enabled = !isSendingMessage && (hasText || currentSession != null)
+                                enabled = isSendingMessage || hasText || currentSession != null
                             ) {
                                 if (isSendingMessage) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        strokeWidth = 2.dp
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .background(
+                                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .background(
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    shape = RoundedCornerShape(2.dp)
+                                                )
+                                        )
+                                    }
                                 } else if (hasText) {
                                     Icon(
-                                        imageVector = Icons.Default.Send,
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
                                         contentDescription = "Send Message",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
@@ -845,6 +1091,10 @@ fun OllamaScreen(
             hosts = hosts,
             activeHost = activeHost,
             connectionStatus = connectionStatus,
+            themeMode = themeMode,
+            useDynamicColors = useDynamicColors,
+            onThemeModeChanged = { viewModel.setThemeMode(it) },
+            onDynamicColorsChanged = { viewModel.setDynamicColors(it) },
             onAddHost = { n, u, hn, hv -> viewModel.addHost(n, u, hn, hv) },
             onDeleteHost = { h -> viewModel.deleteHost(h) },
             onSelectHost = { h -> viewModel.selectHost(h) },
@@ -886,6 +1136,54 @@ fun OllamaScreen(
             },
             onDeleteSession = { s -> viewModel.deleteSession(s) },
             onDismiss = { showSessionSheet = false }
+        )
+    }
+
+    sessionToRename?.let { session ->
+        AlertDialog(
+            onDismissRequest = { sessionToRename = null },
+            title = {
+                Text("Renomear Conversa", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Altere o título da conversa guardada no Room:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = renameSessionTitle,
+                        onValueChange = { renameSessionTitle = it },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rename_session_input"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (renameSessionTitle.isNotBlank()) {
+                            viewModel.renameSession(session, renameSessionTitle)
+                        }
+                        sessionToRename = null
+                    },
+                    modifier = Modifier.testTag("confirm_rename_button")
+                ) {
+                    Text("Salvar")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { sessionToRename = null },
+                    modifier = Modifier.testTag("cancel_rename_button")
+                ) {
+                    Text("Cancelar")
+                }
+            }
         )
     }
 }
@@ -1074,7 +1372,7 @@ fun AmbientEmptyState(
                 ) {
                     val chatReady = activeHost != null && currentSession != null
                     Icon(
-                        imageVector = Icons.Default.Send,
+                        imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = "Chat status",
                         tint = if (chatReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.size(18.dp)
@@ -1098,10 +1396,12 @@ fun AmbientEmptyState(
     }
 }
 
-// INDIVIDUAL CHAT BUBBLE COMPOSABLE WITH STATS
+// INDIVIDUAL CHAT BUBBLE COMPOSABLE WITH STATS & REAL-TIME STREAMING
 @Composable
 fun ChatBubbleItem(message: ChatMessage) {
     val isUser = message.role == "user"
+    val isPending = message.isPending
+
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
@@ -1128,51 +1428,94 @@ fun ChatBubbleItem(message: ChatMessage) {
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Chat content text with Markdown support
-                    MarkdownText(
-                        text = message.content,
-                        color = bubbleTextColor
-                    )
+                    if (message.content.isNotEmpty()) {
+                        // Chat content text with Markdown support
+                        MarkdownText(
+                            text = message.content,
+                            color = bubbleTextColor
+                        )
+                    }
 
-                    // Stream thinking indicator
-                    if (message.isPending && message.content.isEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        ) {
-                            val infiniteTransition = rememberInfiniteTransition(label = "dots")
-                            val offset1 by infiniteTransition.animateFloat(
-                                initialValue = 0f,
-                                targetValue = -6.dp.value,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(400, easing = LinearEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "dot1"
-                            )
-                            val offset2 by infiniteTransition.animateFloat(
-                                initialValue = 0f,
-                                targetValue = -6.dp.value,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(400, delayMillis = 150, easing = LinearEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "dot2"
-                            )
-                            val offset3 by infiniteTransition.animateFloat(
-                                initialValue = 0f,
-                                targetValue = -6.dp.value,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(400, delayMillis = 300, easing = LinearEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "dot3"
-                            )
+                    // Stream thinking or typing indicator
+                    if (isPending) {
+                        if (message.content.isEmpty()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                val infiniteTransition = rememberInfiniteTransition(label = "dots")
+                                val offset1 by infiniteTransition.animateFloat(
+                                    initialValue = 0f,
+                                    targetValue = -6.dp.value,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(400, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Reverse
+                                    ),
+                                    label = "dot1"
+                                )
+                                val offset2 by infiniteTransition.animateFloat(
+                                    initialValue = 0f,
+                                    targetValue = -6.dp.value,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(400, delayMillis = 150, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Reverse
+                                    ),
+                                    label = "dot2"
+                                )
+                                val offset3 by infiniteTransition.animateFloat(
+                                    initialValue = 0f,
+                                    targetValue = -6.dp.value,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(400, delayMillis = 300, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Reverse
+                                    ),
+                                    label = "dot3"
+                                )
 
-                            Box(modifier = Modifier.size(6.dp).offset(y = offset1.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                            Box(modifier = Modifier.size(6.dp).offset(y = offset2.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                            Box(modifier = Modifier.size(6.dp).offset(y = offset3.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                Box(modifier = Modifier.size(6.dp).offset(y = offset1.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                Box(modifier = Modifier.size(6.dp).offset(y = offset2.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                Box(modifier = Modifier.size(6.dp).offset(y = offset3.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "A pensar...",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        } else {
+                            // Blinking stream cursor trailing the text
+                            val infiniteTransition = rememberInfiniteTransition(label = "cursor")
+                            val cursorAlpha by infiniteTransition.animateFloat(
+                                initialValue = 1f,
+                                targetValue = 0.1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(450, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "cursorAlpha"
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 8.dp, height = 14.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = cursorAlpha),
+                                            RoundedCornerShape(2.dp)
+                                        )
+                                )
+                                Text(
+                                    text = "a gerar...",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                                )
+                            }
                         }
                     }
                 }
@@ -1201,6 +1544,10 @@ fun OllamaSettingsPanel(
     hosts: List<OllamaHost>,
     activeHost: OllamaHost?,
     connectionStatus: ConnectionState,
+    themeMode: ThemeMode,
+    useDynamicColors: Boolean,
+    onThemeModeChanged: (ThemeMode) -> Unit,
+    onDynamicColorsChanged: (Boolean) -> Unit,
     onAddHost: (name: String, url: String, headerName: String?, headerValue: String?) -> Unit,
     onDeleteHost: (OllamaHost) -> Unit,
     onSelectHost: (OllamaHost) -> Unit,
@@ -1227,7 +1574,7 @@ fun OllamaSettingsPanel(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Ollama Server Settings",
+                    text = "Ollama Settings",
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface
@@ -1241,6 +1588,180 @@ fun OllamaSettingsPanel(
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 0. Global Theme & Material 3 Dynamic Colors
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Theme Icon",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "THEME & APPEARANCE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            // Theme Mode Selector: Light, Dark, System
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // Light Button
+                                val isLight = themeMode == ThemeMode.LIGHT
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isLight) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                        )
+                                        .clickable { onThemeModeChanged(ThemeMode.LIGHT) }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("theme_light_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = "Light",
+                                            modifier = Modifier.size(14.dp),
+                                            tint = if (isLight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "Light",
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isLight) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isLight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                // Dark Button
+                                val isDark = themeMode == ThemeMode.DARK
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isDark) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                        )
+                                        .clickable { onThemeModeChanged(ThemeMode.DARK) }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("theme_dark_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = "Dark",
+                                            modifier = Modifier.size(14.dp),
+                                            tint = if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "Dark",
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isDark) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                // System Button
+                                val isSystem = themeMode == ThemeMode.SYSTEM
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isSystem) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                        )
+                                        .clickable { onThemeModeChanged(ThemeMode.SYSTEM) }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("theme_system_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "System",
+                                            modifier = Modifier.size(14.dp),
+                                            tint = if (isSystem) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "System",
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSystem) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSystem) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Dynamic Colors Toggle Switch (Material You)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Dynamic Colors (Material 3)",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (useDynamicColors) "Dynamic wallpaper palette enabled (Android 12+)" else "App minimalist color palette",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                Switch(
+                                    checked = useDynamicColors,
+                                    onCheckedChange = { onDynamicColorsChanged(it) },
+                                    modifier = Modifier.testTag("dynamic_color_switch")
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 1. Active Host and Status Area
                 item {
                     Card(

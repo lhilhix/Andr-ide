@@ -56,9 +56,9 @@ class OllamaRepository(private val dao: OllamaDao) {
     // API Service Factory
     private fun createApiService(host: OllamaHost): OllamaApiService {
         val okHttpBuilder = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(120, TimeUnit.SECONDS)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(300, TimeUnit.SECONDS)
+            .writeTimeout(300, TimeUnit.SECONDS)
 
         val logging = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.HEADERS
@@ -131,15 +131,21 @@ class OllamaRepository(private val dao: OllamaDao) {
             var line: String? = reader.readLine()
             while (line != null) {
                 if (line.isNotBlank()) {
-                    val chatResponse = adapter.fromJson(line)
-                    if (chatResponse != null) {
-                        emit(chatResponse)
+                    try {
+                        val chatResponse = adapter.fromJson(line)
+                        if (chatResponse != null) {
+                            emit(chatResponse)
+                        }
+                    } catch (_: Exception) {
+                        // Skip unparseable NDJSON fragment
                     }
                 }
                 line = reader.readLine()
             }
         } finally {
-            reader.close()
+            try {
+                reader.close()
+            } catch (_: Exception) {}
         }
     }.flowOn(Dispatchers.IO)
 

@@ -1,6 +1,7 @@
 package com.example.data.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "ollama_hosts")
@@ -23,7 +24,10 @@ data class ChatSession(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "chat_messages")
+@Entity(
+    tableName = "chat_messages",
+    indices = [Index(value = ["sessionId"])]
+)
 data class ChatMessage(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val sessionId: Int,

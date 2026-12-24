@@ -11,6 +11,7 @@ import com.example.data.db.ChatSession
 import com.example.data.db.OllamaHost
 import com.example.data.repository.OllamaRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,6 +24,9 @@ sealed class ConnectionState {
 }
 
 class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
+
+    private var activeGenerationJob: Job? = null
+    private var currentAssistantMsgId: Int? = null
 
     // Hosts State
     val hosts: StateFlow<List<OllamaHost>> = repository.allHosts
@@ -72,6 +76,21 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
     private val _sendError = MutableStateFlow<String?>(null)
     val sendError: StateFlow<String?> = _sendError.asStateFlow()
 
+    // Global Theme & Material 3 Dynamic Colors State
+    private val _themeMode = MutableStateFlow(com.example.ui.theme.ThemeMode.SYSTEM)
+    val themeMode: StateFlow<com.example.ui.theme.ThemeMode> = _themeMode.asStateFlow()
+
+    private val _useDynamicColors = MutableStateFlow(true)
+    val useDynamicColors: StateFlow<Boolean> = _useDynamicColors.asStateFlow()
+
+    fun setThemeMode(mode: com.example.ui.theme.ThemeMode) {
+        _themeMode.value = mode
+    }
+
+    fun setDynamicColors(enabled: Boolean) {
+        _useDynamicColors.value = enabled
+    }
+
     init {
         // Load default host and seed if empty
         viewModelScope.launch {
@@ -103,13 +122,9 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
             _currentSession.collectLatest { session ->
                 if (session != null) {
                     repository.getMessagesForSession(session.id).collectLatest { msgs ->
-                        val systemMsg = msgs.firstOrNull { it.role == "system" }
-                        val conversationalMsgs = msgs.filter { it.role != "system" }
-                        val limitedConversational = conversationalMsgs.takeLast(10)
-                        _messages.value = if (systemMsg != null) {
-                            listOf(systemMsg) + limitedConversational
-                        } else {
-                            limitedConversational
+                        // Only sync from DB when not actively in the middle of streaming tokens
+                        if (!_isSendingMessage.value) {
+                            _messages.value = msgs
                         }
                     }
                 } else {
@@ -266,6 +281,35 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
         }
     }
 
+    fun updateModel(modelName: String) {
+        val session = _currentSession.value
+        if (session != null) {
+            viewModelScope.launch {
+                val updatedSession = session.copy(model = modelName)
+                repository.updateSession(updatedSession)
+                _currentSession.value = updatedSession
+            }
+        } else {
+            createNewSession(
+                modelName = modelName,
+                systemPrompt = "You are a helpful, respectful, and honest assistant.",
+                temperature = 0.7f
+            )
+        }
+    }
+
+    fun renameSession(session: ChatSession, newTitle: String) {
+        val trimmed = newTitle.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            val updated = session.copy(title = trimmed)
+            repository.updateSession(updated)
+            if (_currentSession.value?.id == session.id) {
+                _currentSession.value = updated
+            }
+        }
+    }
+
     fun deleteSession(session: ChatSession) {
         viewModelScope.launch {
             repository.deleteSession(session)
@@ -280,6 +324,31 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
     }
 
     // Messages actions
+    fun stopGeneration() {
+        activeGenerationJob?.cancel()
+        activeGenerationJob = null
+        _isSendingMessage.value = false
+        val msgId = currentAssistantMsgId ?: return
+        viewModelScope.launch {
+            val currentMsgs = _messages.value
+            val pendingMsg = currentMsgs.firstOrNull { it.id == msgId }
+            if (pendingMsg != null && pendingMsg.isPending) {
+                val stoppedContent = if (pendingMsg.content.isNotBlank()) {
+                    "${pendingMsg.content} ⏹️ *(Interrompido)*"
+                } else {
+                    "*(Geração cancelada)*"
+                }
+                val stoppedMsg = pendingMsg.copy(
+                    content = stoppedContent,
+                    isPending = false
+                )
+                repository.updateMessage(stoppedMsg)
+                _messages.value = currentMsgs.map { if (it.id == msgId) stoppedMsg else it }
+            }
+            currentAssistantMsgId = null
+        }
+    }
+
     fun sendMessage(content: String) {
         val host = _activeHost.value
         val session = _currentSession.value
@@ -297,20 +366,29 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
         _isSendingMessage.value = true
         _sendError.value = null
 
-        viewModelScope.launch {
-            // 1. Insert user message to DB
+        activeGenerationJob = viewModelScope.launch {
+            // Auto update session title if still default
+            if (session.title.startsWith("Chat with ") || session.title == "New Chat" || session.title.isBlank()) {
+                val cleanTitle = content.trim().replace("\n", " ").take(36)
+                val newTitle = if (content.trim().length > 36) "$cleanTitle..." else cleanTitle
+                val updatedSession = session.copy(title = newTitle)
+                repository.updateSession(updatedSession)
+                _currentSession.value = updatedSession
+            }
+
+            // 1. Insert user message to DB and immediate in-memory state
             val userMessage = ChatMessage(
                 sessionId = session.id,
                 role = "user",
                 content = content.trim()
             )
-            repository.insertMessage(userMessage)
+            val userMsgId = repository.insertMessage(userMessage).toInt()
+            val persistedUserMsg = userMessage.copy(id = userMsgId)
 
-            // 2. Fetch all messages for context (system + history)
-            // Retrieve actual DB messages to prepare payload, limited to at most the last 10 messages
+            // 2. Fetch history for LLM request (up to 16 previous messages)
             val systemMsg = _messages.value.firstOrNull { it.role == "system" }
-            val conversationalMsgs = _messages.value.filter { it.role != "system" && !(it.role == "user" && it.content == content.trim()) }
-            val limitedHistory = conversationalMsgs.takeLast(9).map {
+            val conversationalMsgs = _messages.value.filter { it.role != "system" && it.id != userMsgId }
+            val limitedHistory = conversationalMsgs.takeLast(15).map {
                 OllamaChatMessage(role = it.role, content = it.content)
             }
             val fullHistory = if (systemMsg != null) {
@@ -327,9 +405,15 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
                 isPending = true
             )
             val assistantMsgId = repository.insertMessage(assistantPlaceholder).toInt()
+            currentAssistantMsgId = assistantMsgId
+            val persistedAssistantPlaceholder = assistantPlaceholder.copy(id = assistantMsgId)
+
+            // Instant in-memory update so the UI immediately shows the user message and thinking dots
+            _messages.value = _messages.value.filter { it.id != userMsgId && it.id != assistantMsgId } + listOf(persistedUserMsg, persistedAssistantPlaceholder)
 
             var fullReply = ""
             var startGenTime = 0L
+            var lastDbSaveTime = System.currentTimeMillis()
 
             try {
                 val request = OllamaChatRequest(
@@ -338,11 +422,11 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
                     stream = true,
                     options = OllamaChatOptions(
                         temperature = session.temperature,
-                        num_predict = 2048
+                        num_predict = 4096
                     )
                 )
 
-                // Track stream progress
+                // Track stream progress in real time
                 repository.chatStream(host, request).collect { chunk ->
                     if (startGenTime == 0L) {
                         startGenTime = System.currentTimeMillis()
@@ -350,52 +434,76 @@ class OllamaViewModel(private val repository: OllamaRepository) : ViewModel() {
                     val part = chunk.message?.content ?: ""
                     fullReply += part
 
-                    // Update DB with partial text
-                    val updated = assistantPlaceholder.copy(
-                        id = assistantMsgId,
+                    // Instant in-memory update for 60/120fps UI streaming
+                    val currentStreamingMsg = persistedAssistantPlaceholder.copy(
                         content = fullReply,
-                        isPending = true
+                        isPending = !chunk.done
                     )
-                    repository.updateMessage(updated)
+                    _messages.value = _messages.value.map {
+                        if (it.id == assistantMsgId) currentStreamingMsg else it
+                    }
 
-                    // On final completed chunk, update statistics
-                    if (chunk.done) {
-                        val evalCount = chunk.eval_count ?: 0
-                        val evalDuration = chunk.eval_duration ?: 0L // in nanoseconds
-                        val totalDuration = chunk.total_duration ?: 0L
+                    val now = System.currentTimeMillis()
+                    // Periodic throttled DB save to prevent SQLite write lock contention
+                    if (now - lastDbSaveTime > 600 || chunk.done) {
+                        lastDbSaveTime = now
+                        if (chunk.done) {
+                            val evalCount = chunk.eval_count ?: 0
+                            val evalDuration = chunk.eval_duration ?: 0L // ns
+                            var tokensPerSec = 0.0
+                            if (evalCount > 0 && evalDuration > 0) {
+                                tokensPerSec = evalCount.toDouble() / (evalDuration.toDouble() / 1_000_000_000.0)
+                            } else if (evalCount > 0 && startGenTime > 0) {
+                                val elapsedSec = (now - startGenTime) / 1000.0
+                                if (elapsedSec > 0) tokensPerSec = evalCount.toDouble() / elapsedSec
+                            }
 
-                        var tokensPerSec = 0.0
-                        if (evalCount > 0 && evalDuration > 0) {
-                            tokensPerSec = evalCount.toDouble() / (evalDuration.toDouble() / 1_000_000_000.0)
+                            val finalMessage = persistedAssistantPlaceholder.copy(
+                                content = fullReply,
+                                isPending = false,
+                                tokensPerSec = tokensPerSec,
+                                evalCount = evalCount,
+                                evalDuration = evalDuration / 1_000_000 // ms
+                            )
+                            repository.updateMessage(finalMessage)
+                            _messages.value = _messages.value.map {
+                                if (it.id == assistantMsgId) finalMessage else it
+                            }
+                        } else {
+                            repository.updateMessage(currentStreamingMsg)
                         }
-
-                        val finalMessage = assistantPlaceholder.copy(
-                            id = assistantMsgId,
-                            content = fullReply,
-                            isPending = false,
-                            tokensPerSec = tokensPerSec,
-                            evalCount = evalCount,
-                            evalDuration = evalDuration / 1_000_000 // ms
-                        )
-                        repository.updateMessage(finalMessage)
                     }
                 }
-            } catch (e: Exception) {
-                // On error, mark the pending message as no longer pending and append the error details
-                val errorMessage = if (fullReply.isNotEmpty()) {
-                    "$fullReply\n\n[Generation Interrupted: ${e.localizedMessage}]"
-                } else {
-                    "[Error generating response: ${e.localizedMessage}]"
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                // Stopped by user
+                val finalMessage = persistedAssistantPlaceholder.copy(
+                    content = if (fullReply.isNotBlank()) "$fullReply ⏹️ *(Interrompido)*" else "*(Geração cancelada)*",
+                    isPending = false
+                )
+                repository.updateMessage(finalMessage)
+                _messages.value = _messages.value.map {
+                    if (it.id == assistantMsgId) finalMessage else it
                 }
-                val failedMessage = assistantPlaceholder.copy(
-                    id = assistantMsgId,
+            } catch (e: Exception) {
+                // On error, mark the pending message as no longer pending and append error details
+                val errorMessage = if (fullReply.isNotEmpty()) {
+                    "$fullReply\n\n⚠️ [Geração interrompida: ${e.localizedMessage}]"
+                } else {
+                    "⚠️ [Erro ao gerar resposta: ${e.localizedMessage}]"
+                }
+                val failedMessage = persistedAssistantPlaceholder.copy(
                     content = errorMessage,
                     isPending = false
                 )
                 repository.updateMessage(failedMessage)
+                _messages.value = _messages.value.map {
+                    if (it.id == assistantMsgId) failedMessage else it
+                }
                 _sendError.value = e.localizedMessage
             } finally {
                 _isSendingMessage.value = false
+                currentAssistantMsgId = null
+                activeGenerationJob = null
             }
         }
     }
